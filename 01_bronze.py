@@ -133,3 +133,7 @@ spark.sql(f"""
 print(f"Bronze batch ID for Silver: {batch_id}")
 display(spark.table(bronze).where(F.col("batch_id") == batch_id)
         .select("source", "symbol", "requested_from", "requested_to_exclusive").orderBy("symbol"))
+
+# COMMAND ----------
+
+dbutils.jobs.taskValues.set(key="batch_id", value=batch_id)
