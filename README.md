@@ -51,7 +51,20 @@ Compare active file counts and bytes before and after `OPTIMIZE`, then inspect t
 
 References: [Delta constraints](https://docs.databricks.com/aws/en/tables/constraints) and [`OPTIMIZE`](https://docs.databricks.com/aws/en/sql/language-manual/delta-optimize).
 
-These are the launch commands:
+## Run the pipeline as one job
 
-`databricks bundle deploy -t dev
-databricks bundle run Yahoo_Finance_Data_Sync_Job -t dev`
+`databricks.yml` and `yahoo_job.yml` define a job that runs Bronze, Silver, and Gold in order and passes `batch_id` from Bronze to Silver. A stage runs only if the one before it succeeds.
+
+Run these from the repo root, in the Databricks web terminal or with a signed-in Databricks CLI:
+
+```bash
+databricks bundle validate -t dev
+databricks bundle deploy -t dev
+databricks bundle run Yahoo_Finance_Data_Sync_Job -t dev
+```
+
+Override a job parameter with `--params`, for example `--params prefix=my_prefix`.
+
+- `stock_rules.py` holds the Silver and Gold rules. Keep it next to the notebooks.
+- `04_inline_checks.py` tests those rules on made-up rows and writes no tables.
+- `05_evidence.py` queries the published tables for `evidence.md`.

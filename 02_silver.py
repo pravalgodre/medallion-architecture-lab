@@ -25,7 +25,10 @@ dbutils.widgets.dropdown("run_storage_lab", "no", ["yes", "no"])
 
 import re
 
-from pyspark.sql import functions as F, Window
+from pyspark.sql import functions as F
+
+from stock_rules import (COLUMNS as columns, KEY as key, PRICES as prices, VALID_OHLCV as valid,
+                         accepted_bars, classify_bars, zero_volume_count)
 
 catalog, schema, prefix = (dbutils.widgets.get(k).strip() for k in ("catalog", "schema", "prefix"))
 if not all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]*", x) for x in (catalog, schema, prefix)):
@@ -52,15 +55,14 @@ if not batch.take(1):
 # MAGIC %md
 # MAGIC ## Classify and quarantine
 # MAGIC Collapse exact duplicates. Reject malformed records, dates outside the requested range,
-# MAGIC invalid OHLCV, and competing valid values for the same key in the batch.
+# MAGIC invalid OHLCV, weekend sessions, fractional volume, and competing valid values for the same
+# MAGIC key in the batch, in that order. Zero-volume bars are kept and reported as a warning.
+# MAGIC The rules live in `stock_rules.py` so the inline checks run the same code.
 # MAGIC The optional negative-volume test leaves Bronze unchanged.
 
 # COMMAND ----------
 
-prices = ("open", "high", "low", "close", "volume")
 bar_schema = "array<struct<date:string,open:double,high:double,low:double,close:double,volume:double>>"
-key = ("source", "symbol", "bar_interval", "bar_date")
-columns = (*key, *prices)
 
 bars = (
     batch.withColumn("record", F.explode_outer(F.from_json("payload", bar_schema)))
@@ -83,43 +85,12 @@ if inject_bad_bar:
     )
     bars = bars.unionByName(probe)
 
-finite = " AND ".join(f"abs({name}) <= 1.7976931348623157E308D" for name in prices)
-valid = f"""
-  {finite}
-  AND open > 0 AND high > 0 AND low > 0 AND close > 0 AND volume >= 0
-  AND high >= greatest(open, close, low)
-  AND low <= least(open, close, high)
-"""
-classified = bars.dropDuplicates().withColumn(
-    "reject_reason",
-    F.when(F.col("missing_record"), F.lit("missing_or_unparseable_record"))
-     .when(~F.coalesce(F.expr("""
-         raw_date = CAST(bar_date AS STRING)
-         AND bar_date >= CAST(requested_from AS DATE)
-         AND bar_date < CAST(requested_to_exclusive AS DATE)
-     """), F.lit(False)), F.lit("invalid_session_date"))
-     .when(~F.coalesce(F.expr(valid), F.lit(False)), F.lit("invalid_ohlcv"))
-     .when((F.col("source") == "yahoo") & (F.col("bar_interval") == "1d")
-           & F.col("symbol").isin("AAPL", "MSFT", "NVDA")
-           & F.dayofweek("bar_date").isin(1, 7), F.lit("weekend_session"))
-     .when((F.col("source") == "yahoo") & (F.col("bar_interval") == "1d")
-           & (F.col("volume") % 1 != 0), F.lit("fractional_volume"))
-)
-classified = classified.withColumn(
-    "valid_versions",
-    F.sum(F.col("reject_reason").isNull().cast("int")).over(Window.partitionBy(*key)),
-).withColumn(
-    "reject_reason",
-    F.when(F.col("reject_reason").isNull() & (F.col("valid_versions") > 1),
-           F.lit("conflicting_bar_key")).otherwise(F.col("reject_reason"))
-)
-
-accepted = classified.where("reject_reason IS NULL").select(*columns)
+classified = classify_bars(bars)
+accepted = accepted_bars(classified)
 rejected = classified.where("reject_reason IS NOT NULL").select(
     *columns, "raw_date", "reject_reason", F.lit(batch_id).alias("batch_id"),
 )
-zero_volume = accepted.where("source = 'yahoo' AND bar_interval = '1d' AND volume = 0").count()
-print(f"WARNING zero_volume: {zero_volume} (batch {batch_id})")
+print(f"WARNING zero_volume: {zero_volume_count(accepted)} (batch {batch_id})")
 display(accepted.groupBy("source", "symbol").count().orderBy("source", "symbol"))
 display(rejected.groupBy("reject_reason").count())
 missing_symbols = batch.select("source", "symbol").distinct().join(
