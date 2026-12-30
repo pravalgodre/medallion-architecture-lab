@@ -126,6 +126,23 @@ The replay's `MERGE` falls between the two hash tables above, so the "after" has
 
 ![Silver table history](docs/images/Silver_History.png)
 
+### Proof that the replay rebuilt both Gold tables
+
+`03_gold.py` replaces each table in full, so every run is logged as a new `CREATE OR REPLACE TABLE AS SELECT`:
+
+| Table | Version | Time (UTC, 2026-12-30) | Run by |
+| --- | ---: | --- | --- |
+| `spark_hw1_gold_monthly` | 0 | 20:32:02 | Job |
+| `spark_hw1_gold_monthly` | 1 | 21:23:26 | Manual replay (the `job` column is null) |
+| `spark_hw1_gold_crossovers` | 0 | 20:32:07 | Job |
+| `spark_hw1_gold_crossovers` | 1 | 21:23:31 | Manual replay (the `job` column is null) |
+
+Both replay writes come after Silver's replay `MERGE` at 21:21:43 and before the "after" capture at 21:24. The Gold hashes therefore match after a rebuild, not because the tables were left alone.
+
+![Gold monthly table history](docs/images/Gold_Monthly_History.png)
+
+![Gold crossovers table history](docs/images/Gold_Crossovers_History.png)
+
 ### Other results after the replay
 
 Other results after the replay, for comparison with the ones above: [Silver](docs/images/Silver_After_Snapshot.png), [Gold monthly](docs/images/Gold_Monthy_After.png), [crossovers](docs/images/Crossovers_After.png). The [Bronze snapshot before the replay](docs/images/Bronze_Before_Snapshot.png) has the same `fetched_at` as the one after it.
