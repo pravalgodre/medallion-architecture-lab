@@ -11,7 +11,7 @@
 # COMMAND ----------
 
 for name, default in {"catalog": "workspace", "schema": "default", "prefix": "spark_hw1",
-                      "batch_id": "", "symbol": "AAPL", "month": "2025-06-01"}.items():
+                      "batch_id": "0c7c0ea2bd6b7d2c74273391b435a15cb9addd3da6165f329f95141d57a395ec", "symbol": "AAPL", "month": "2025-06-01"}.items():
     dbutils.widgets.text(name, default)
 
 # COMMAND ----------
