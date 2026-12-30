@@ -1,0 +1,10 @@
+bundle:
+  name: yahoo-medallion-homework
+
+include:
+  - yahoo_job.yml
+
+targets:
+  dev:
+    mode: development
+    default: true

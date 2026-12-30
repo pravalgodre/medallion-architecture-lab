@@ -1,0 +1,38 @@
+resources:
+  jobs:
+    Yahoo_Finance_Data_Sync_Job:
+      name: Yahoo_Finance_Data_Sync_Job
+      tasks:
+        - task_key: Bronze_Data_Load
+          notebook_task:
+            notebook_path: ./01_bronze.py
+        - task_key: Silver_Data_Processing
+          depends_on:
+            - task_key: Bronze_Data_Load
+          notebook_task:
+            notebook_path: ./02_silver.py
+            base_parameters:
+              batch_id: "{{tasks.Bronze_Data_Load.values.batch_id}}"
+              inject_bad_bar: "no"
+              run_storage_lab: "no"
+        - task_key: Gold_Data_Agg
+          depends_on:
+            - task_key: Silver_Data_Processing
+          notebook_task:
+            notebook_path: ./03_gold.py
+      queue:
+        enabled: true
+      parameters:
+        - name: catalog
+          default: workspace
+        - name: schema
+          default: default
+        - name: prefix
+          default: spark_hw1
+        - name: symbols
+          default: AAPL,MSFT,NVDA
+        - name: start
+          default: "2024-01-01"
+        - name: end
+          default: "2026-12-29"
+      performance_target: PERFORMANCE_OPTIMIZED

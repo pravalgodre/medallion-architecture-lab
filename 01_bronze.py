@@ -2,6 +2,9 @@
 # /// script
 # [tool.databricks.environment]
 # environment_version = "6"
+# dependencies = [
+#   "yfinance==1.9.0",
+# ]
 # ///
 # MAGIC %md
 # MAGIC # Bronze: ingest stock snapshots
@@ -11,7 +14,7 @@
 
 # COMMAND ----------
 
-pip install yfinance==1.9.0
+# %pip install yfinance==1.9.0
 
 # COMMAND ----------
 

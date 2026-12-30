@@ -50,3 +50,8 @@ In Silver, set `run_storage_lab` to `yes` and rerun the notebook. It drops and r
 Compare active file counts and bytes before and after `OPTIMIZE`, then inspect the physical plans for the same month filter on both layouts. The notebook checks that the layouts contain identical rows. Automatic compaction can leave `OPTIMIZE` with nothing to merge. If your workspace does not allow `OPTIMIZE`, leave the exercise off.
 
 References: [Delta constraints](https://docs.databricks.com/aws/en/tables/constraints) and [`OPTIMIZE`](https://docs.databricks.com/aws/en/sql/language-manual/delta-optimize).
+
+These are the launch commands:
+
+`databricks bundle deploy -t dev
+databricks bundle run Yahoo_Finance_Data_Sync_Job -t dev`
