@@ -73,3 +73,33 @@ covered = summary.agg({"observed_sessions": "sum"}).first()[0] or 0
 assert covered == spark.table(silver).count(), "Gold session counts do not reconcile to Silver."
 print(f"Gold contains {summary.count()} monthly rows covering {covered} Silver bars.")
 display(summary.orderBy("source", "symbol", "bar_month"))
+
+# COMMAND ----------
+
+crossovers = table("gold_crossovers")
+spark.sql(f"""
+CREATE OR REPLACE TABLE {crossovers} USING DELTA AS
+WITH sma AS (
+  SELECT source, symbol, bar_interval, bar_date,
+    row_number() OVER (PARTITION BY source, symbol, bar_interval ORDER BY bar_date) AS n,
+    avg(close) OVER (PARTITION BY source, symbol, bar_interval ORDER BY bar_date
+                     ROWS BETWEEN 49 PRECEDING AND CURRENT ROW) AS sma_50,
+    avg(close) OVER (PARTITION BY source, symbol, bar_interval ORDER BY bar_date
+                     ROWS BETWEEN 199 PRECEDING AND CURRENT ROW) AS sma_200
+  FROM {silver}
+), pairs AS (
+  SELECT *,
+    lag(sma_50)  OVER (PARTITION BY source, symbol, bar_interval ORDER BY bar_date) AS prev_50,
+    lag(sma_200) OVER (PARTITION BY source, symbol, bar_interval ORDER BY bar_date) AS prev_200
+  FROM sma
+), signals AS (
+  SELECT *, CASE
+    WHEN prev_50 <= prev_200 AND sma_50 > sma_200 THEN 'golden_cross'
+    WHEN prev_50 >= prev_200 AND sma_50 < sma_200 THEN 'death_cross'
+  END AS signal_type
+  FROM pairs WHERE n >= 201
+)
+SELECT source, symbol, bar_interval, bar_date, sma_50, sma_200, signal_type
+FROM signals WHERE signal_type IS NOT NULL
+""")
+display(spark.table(crossovers).orderBy("symbol", "bar_date"))

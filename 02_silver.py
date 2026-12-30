@@ -99,6 +99,11 @@ classified = bars.dropDuplicates().withColumn(
          AND bar_date < CAST(requested_to_exclusive AS DATE)
      """), F.lit(False)), F.lit("invalid_session_date"))
      .when(~F.coalesce(F.expr(valid), F.lit(False)), F.lit("invalid_ohlcv"))
+     .when((F.col("source") == "yahoo") & (F.col("bar_interval") == "1d")
+           & F.col("symbol").isin("AAPL", "MSFT", "NVDA")
+           & F.dayofweek("bar_date").isin(1, 7), F.lit("weekend_session"))
+     .when((F.col("source") == "yahoo") & (F.col("bar_interval") == "1d")
+           & (F.col("volume") % 1 != 0), F.lit("fractional_volume"))
 )
 classified = classified.withColumn(
     "valid_versions",
@@ -113,6 +118,8 @@ accepted = classified.where("reject_reason IS NULL").select(*columns)
 rejected = classified.where("reject_reason IS NOT NULL").select(
     *columns, "raw_date", "reject_reason", F.lit(batch_id).alias("batch_id"),
 )
+zero_volume = accepted.where("source = 'yahoo' AND bar_interval = '1d' AND volume = 0").count()
+print(f"WARNING zero_volume: {zero_volume} (batch {batch_id})")
 display(accepted.groupBy("source", "symbol").count().orderBy("source", "symbol"))
 display(rejected.groupBy("reject_reason").count())
 missing_symbols = batch.select("source", "symbol").distinct().join(
